@@ -101,8 +101,6 @@ def analyze_growth_stock(ts_code, score_boost=None):
     df['vol_ma5'] = df['vol'].rolling(5).mean()
     df['vol_ma20'] = df['vol'].rolling(20).mean()
 
-    df['ma多头'] = (df['ma5'] > df['ma10']) & (df['ma10'] > df['ma20']) & (df['ma20'] > df['ma60'])
-
     latest = df.iloc[-1]
     prev = df.iloc[-2] if len(df) > 1 else latest
     prev2 = df.iloc[-3] if len(df) > 2 else prev
@@ -136,7 +134,7 @@ def analyze_growth_stock(ts_code, score_boost=None):
         signals.append("缩量回调")
         category = "反弹"
 
-    if len(df) >= 3:
+    if len(df) >= 5:
         if df.iloc[-3]['close'] > df.iloc[-2]['close'] > latest['close']:
             if latest['close'] < df.iloc[-5]['close']:
                 score += 3
