@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.env
+config.py
+logs/kline_cache/
+a_stock_agent/reports/*.json
+a_stock_agent/reports/*.txt
+!a_stock_agent/reports/.gitkeep
