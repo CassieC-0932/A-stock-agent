@@ -7,10 +7,13 @@ A股选股系统 - 数据获取模块
 """
 
 import json
+import os
 import pickle
 import time
 import logging
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
@@ -18,6 +21,25 @@ from pathlib import Path
 from typing import List, Optional
 
 logger = logging.getLogger(__name__)
+
+
+def _make_session(retries: int = 3, backoff: float = 0.5) -> requests.Session:
+    """创建带自动重试的 HTTP Session（网络抖动时自动最多重试3次）。"""
+    session = requests.Session()
+    retry = Retry(
+        total=retries,
+        backoff_factor=backoff,
+        status_forcelist=[500, 502, 503, 504],
+        allowed_methods=["GET"],
+    )
+    adapter = HTTPAdapter(max_retries=retry)
+    session.mount("http://", adapter)
+    session.mount("https://", adapter)
+    session.headers.update({"User-Agent": "Mozilla/5.0"})
+    return session
+
+
+_session = _make_session()
 
 # ── 模块级缓存 ────────────────────────────────────────────────────────────────
 _stock_basic_cache: pd.DataFrame = pd.DataFrame()
@@ -126,24 +148,32 @@ def get_stock_basic_with_mv() -> pd.DataFrame:
             'fields': 'f2,f3,f4,f5,f6,f7,f9,f12,f14,f20,f21,f23,f100'
         }
 
-        response = requests.get(url, params=params, headers=headers, timeout=15)
+        response = _session.get(url, params=params, timeout=15)
         data = response.json()
         total = data['data']['total']
         page_size = 500
 
+        consecutive_failures = 0
         for pn in range(1, (total // page_size) + 2):
             params['pn'] = pn
             params['pz'] = page_size
             try:
-                resp = requests.get(url, params=params, headers=headers, timeout=10)
+                resp = _session.get(url, params=params, timeout=10)
                 dt = resp.json()
-                if dt['data']['diff']:
-                    all_stocks.extend(dt['data']['diff'])
+                diff = dt.get('data', {}).get('diff') or []
+                if diff:
+                    all_stocks.extend(diff)
+                    consecutive_failures = 0
                     logger.debug("获取第 %d 页，累计 %d / %d", pn, len(all_stocks), total)
                 else:
+                    consecutive_failures += 1
+                    if consecutive_failures >= 3:
+                        break
+            except Exception as e:
+                consecutive_failures += 1
+                logger.debug("第 %d 页请求失败(%s)，已连续失败 %d 次", pn, e, consecutive_failures)
+                if consecutive_failures >= 3:
                     break
-            except Exception:
-                break
             if len(all_stocks) >= total:
                 break
 
@@ -225,7 +255,7 @@ def get_daily_data(ts_code: str, start_date: str, end_date: Optional[str] = None
             'klt': 101, 'fqt': 1, 'beg': start_date, 'end': end_date, 'lmt': 60
         }
         headers = {'User-Agent': 'Mozilla/5.0'}
-        response = requests.get(url, params=params, headers=headers, timeout=10)
+        response = _session.get(url, params=params, timeout=10)
         data = response.json()
         if data['data'] and data['data']['klines']:
             records = []
@@ -242,8 +272,10 @@ def get_daily_data(ts_code: str, start_date: str, end_date: Optional[str] = None
             df['ts_code'] = ts_code
             try:
                 _KLINE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-                with open(cache_path, 'wb') as f:
+                tmp = cache_path.with_suffix('.tmp')
+                with open(tmp, 'wb') as f:
                     pickle.dump(df, f)
+                os.replace(tmp, cache_path)  # 原子操作，防止并发写冲突
             except Exception:
                 pass
             return df

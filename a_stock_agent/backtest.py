@@ -96,7 +96,11 @@ def backtest(days=5):
             continue
 
         # 找次日（列表中下一个更早的日期）
-        date_idx = trade_dates.index(date)
+        try:
+            date_idx = trade_dates.index(date)
+        except ValueError:
+            logger.debug("日期 %s 不在交易日历中，跳过", date)
+            continue
         if date_idx + 1 >= len(trade_dates):
             print("无次日数据，跳过")
             continue

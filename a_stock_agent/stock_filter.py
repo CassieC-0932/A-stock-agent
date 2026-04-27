@@ -80,7 +80,7 @@ def filter_by_market_cap(df, min_mv=30, max_mv=500):
     return df
 
 
-def analyze_growth_stock(ts_code, hot_sectors, score_boost=None):
+def analyze_growth_stock(ts_code, score_boost=None):
     """分析低位成长股"""
     start_date = get_previous_trade_day(90)
     df = get_daily_data(ts_code, start_date)
@@ -127,7 +127,9 @@ def analyze_growth_stock(ts_code, hot_sectors, score_boost=None):
             signals.append("MACD底背离")
             category = "反弹"
 
-    vol_ratio = latest['vol'] / latest['vol_ma5'] if latest['vol_ma5'] > 0 else 1
+    vol_ma5_val = latest['vol_ma5']
+    vol_ratio = (latest['vol'] / vol_ma5_val
+                 if pd.notna(vol_ma5_val) and vol_ma5_val > 0 else 1.0)
     price_down = latest['close'] < prev['close']
     if vol_ratio < 0.8 and price_down:
         score += 3
@@ -141,8 +143,13 @@ def analyze_growth_stock(ts_code, hot_sectors, score_boost=None):
                 signals.append("超跌反弹")
                 category = "反弹"
 
-    ma60 = latest.get('ma60', latest['close'])
-    price_vs_ma60 = (latest['close'] - ma60) / ma60 * 100 if ma60 else 0
+    _ma60 = latest.get('ma60')
+    if pd.notna(_ma60) and _ma60 > 0:
+        ma60 = _ma60
+        price_vs_ma60 = (latest['close'] - ma60) / ma60 * 100
+    else:
+        ma60 = latest['close']
+        price_vs_ma60 = 0.0
     is_low = price_vs_ma60 < 10
 
     low_60 = df['close'].rolling(60).min().iloc[-1]
@@ -245,14 +252,11 @@ def apply_all_filters(stocks, agent_params=None):
     if df.empty:
         return pd.DataFrame()
 
-    hot_sectors = get_hot_sectors()
-    print(f"热门板块: {hot_sectors[:5]}...")
-
     print(f"并发技术分析 ({len(df)} 只)...")
     rows = [row for _, row in df.iterrows()]
 
     def _analyze(row):
-        return row, analyze_growth_stock(row['ts_code'], hot_sectors, score_boost)
+        return row, analyze_growth_stock(row['ts_code'], score_boost)
 
     results = []
     with ThreadPoolExecutor(max_workers=12) as executor:

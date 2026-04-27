@@ -119,6 +119,10 @@ def decide_params(market_env: dict, memory: dict) -> dict:
         if bad:
             detail.append(f"历史表现差的类别将被降权（靠 score_boost 间接影响）：{bad}")
 
+    # 最终边界保护：min_score 不低于 3，不高于 12；max_count 不低于 3
+    params['min_score'] = max(3, min(12, params['min_score']))
+    params['max_count'] = max(3, params['max_count'])
+
     params['detail'] = detail
     params['rationale'] = ' | '.join(detail[:2])  # 报告中只显示前两条
     logger.info("Agent决策完成: min_score=%d, max_count=%d, boost=%s",

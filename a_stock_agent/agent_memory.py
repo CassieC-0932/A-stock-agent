@@ -25,16 +25,29 @@ def load_memory() -> dict:
     if _MEMORY_FILE.exists():
         try:
             with open(_MEMORY_FILE, 'r', encoding='utf-8') as f:
-                return json.load(f)
+                data = json.load(f)
+            if data.get('version', 1) < _MEMORY_VERSION:
+                logger.info("记忆文件版本旧（v%s），已迁移至 v%s", data.get('version', 1), _MEMORY_VERSION)
+                blank = _blank_memory()
+                blank.update({k: data[k] for k in ('signal_performance', 'category_performance',
+                                                     'win_rate', 'avg_return', 'total_evaluated',
+                                                     'updated_at') if k in data})
+                return blank
+            return data
         except Exception as e:
             logger.warning("读取记忆文件失败: %s", e)
     return _blank_memory()
 
 
+_MEMORY_VERSION = 2
+
+
 def _blank_memory() -> dict:
     return {
+        "version": _MEMORY_VERSION,
         "updated_at": None,
         "total_evaluated": 0,
+        "realized_count": 0,    # 已实际平仓的样本数（质量更高）
         "win_rate": 0.5,
         "avg_return": 0.0,
         "signal_performance": {},
@@ -72,6 +85,7 @@ def update_memory(price_map: Optional[dict] = None) -> dict:
         return load_memory()
 
     samples = []
+    realized_count = 0
     for p in positions:
         entry = p.get('entry_price', 0)
         if entry <= 0:
@@ -79,17 +93,23 @@ def update_memory(price_map: Optional[dict] = None) -> dict:
 
         if p.get('status') == 'closed' and 'close_price' in p:
             pnl = (p['close_price'] - entry) / entry * 100
+            is_realized = True
         elif p.get('status') == 'open' and price_map:
             current = price_map.get(p['ts_code'])
-            if current:
+            if current and current > 0:
                 pnl = (current - entry) / entry * 100
+                is_realized = False
             else:
                 continue
         else:
             continue
 
+        if is_realized:
+            realized_count += 1
+
         samples.append({
             'pnl': pnl,
+            'is_realized': is_realized,
             'signals': [s.strip() for s in p.get('signals', '').split(',') if s.strip()],
             'category': p.get('category', '未知'),
         })
@@ -126,8 +146,10 @@ def update_memory(price_map: Optional[dict] = None) -> dict:
 
     n = len(samples)
     memory = {
+        "version": _MEMORY_VERSION,
         "updated_at": datetime.now().strftime('%Y-%m-%d %H:%M'),
         "total_evaluated": n,
+        "realized_count": realized_count,
         "win_rate": round(wins / n, 4),
         "avg_return": round(total_return / n, 4),
         "signal_performance": {

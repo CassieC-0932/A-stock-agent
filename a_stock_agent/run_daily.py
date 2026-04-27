@@ -10,6 +10,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import json
+import math
 import logging
 from datetime import datetime
 from log_config import setup_logging
@@ -94,10 +95,14 @@ def main():
             report.append(f"符合条件股票: {len(filtered)} 只")
             report.append("-" * 60)
 
+            def _safe_num(v, default=0.0):
+                """NaN / None 安全取值（Python 中 NaN 是 truthy，不能用 or 过滤）。"""
+                return default if v is None or (isinstance(v, float) and math.isnan(v)) else v
+
             for i, (_, row) in enumerate(filtered.iterrows(), 1):
-                ma5 = row.get('ma5', 0) or 0
-                ma10 = row.get('ma10', 0) or 0
-                ma60 = row.get('ma60', 0) or 0
+                ma5 = _safe_num(row.get('ma5'))
+                ma10 = _safe_num(row.get('ma10'))
+                ma60 = _safe_num(row.get('ma60'))
                 score = row.get('score', 0)
                 signals = row.get('signals', '')
                 warnings = row.get('warnings', '')
