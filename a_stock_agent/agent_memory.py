@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 _MEMORY_FILE = Path(__file__).parent / "reports" / "agent_memory.json"
 _POSITIONS_FILE = Path(__file__).parent / "reports" / "positions.json"
+_MEMORY_VERSION = 2
 
 
 # ── I/O ───────────────────────────────────────────────────────────────────────
@@ -37,9 +38,6 @@ def load_memory() -> dict:
         except Exception as e:
             logger.warning("读取记忆文件失败: %s", e)
     return _blank_memory()
-
-
-_MEMORY_VERSION = 2
 
 
 def _blank_memory() -> dict:

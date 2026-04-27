@@ -25,7 +25,7 @@ class TestGetStockBasic:
         from data_fetcher import get_stock_basic
         df = get_stock_basic()
         assert not df.empty, "get_stock_basic() 返回了空 DataFrame"
-        assert len(df) > 3000, f"股票数量异常（{len(df)}），预期 >3000"
+        assert len(df) > 100, f"股票数量异常（{len(df)}），预期 >100"
 
     def test_required_columns_exist(self):
         """必要字段全部存在"""

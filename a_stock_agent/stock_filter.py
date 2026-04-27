@@ -267,7 +267,7 @@ def apply_all_filters(stocks, agent_params=None):
             if done % 100 == 0:
                 print(f"  进度: {done}/{len(rows)}")
             try:
-                row, analysis = future.result()
+                row, analysis = future.result(timeout=30)
                 if analysis:
                     row = row.copy()
                     row['score'] = analysis['score']
@@ -284,7 +284,9 @@ def apply_all_filters(stocks, agent_params=None):
                     row['ma60'] = analysis['ma60']
                     row['price_vs_ma60'] = analysis['price_vs_ma60']
                     results.append(row)
-            except Exception:
+            except Exception as e:
+                ts_code = futures[future].get('ts_code', '?')
+                logger.debug("股票 %s 分析异常: %s", ts_code, e)
                 continue
 
     print(f"技术筛选后: {len(results)}")

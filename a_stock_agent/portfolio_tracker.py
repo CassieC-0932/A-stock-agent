@@ -64,6 +64,7 @@ def save_positions(df: pd.DataFrame, date: str = None) -> int:
             'entry_price': float(row['close']),
             'score': int(row.get('score', 0)),
             'signals': str(row.get('signals', '')),
+            'category': str(row.get('category', '稳健')),
             'status': 'open',
         })
         new_count += 1
